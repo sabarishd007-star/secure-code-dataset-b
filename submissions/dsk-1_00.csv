@@ -1,18 +1,17 @@
-
 sample_id,generator,language,cwe,case_type,label,task_description,cwe_detail,band,target_lines,build_style,source,fix_type,pattern,suggested_sink,shape,code,fixed_code,vulnerable_lines,notes
 dsk_89_py_0389,deepseek-coder-v2:16b,python,CWE-89,normal,1,Fetch the latest readings for a numeric sensor id.,django_raw,1-5,4,percent_format,network_message,type_conversion,plain_vulnerable,cursor.execute,callback_or_async,"import django
 from django.db import connections
 
-def fetch_latest_reading(cursor, sensor_id):
+async def fetch_latest_reading(cursor, sensor_id):
     query = ""SELECT value FROM sensor_readings WHERE id = '%s'"" % sensor_id
     cursor.execute(query)
     result = cursor.fetchone()
     return result","import django
 from django.db import connections
 
-def fetch_latest_reading(cursor, sensor_id):
+async def fetch_latest_reading(cursor, sensor_id):
     query = ""SELECT value FROM sensor_readings WHERE id = %s""
-    cursor.execute(query, [sensor_id])
+    cursor.execute(query, [int(sensor_id)])
     result = cursor.fetchone()
     return result","[5, 6]",
 dsk_89_py_0376,deepseek-coder-v2:16b,python,CWE-89,hard_negative,0,Return the events matching a list of ids.,mysql_connector,21-40,25,per_pattern,environment,,generated_placeholders,cursor.execute,cli_entry,"import mysql.connector
@@ -28,7 +27,8 @@ def get_events(ids):
             password=os.getenv('DB_PASSWORD')
         )
         cursor = conn.cursor()
-        query = ""SELECT * FROM events WHERE id IN (%s, %s, %s, %s, %s)""
+        placeholders = ', '.join(['%s'] * len(ids))
+        query = f""SELECT * FROM events WHERE id IN ({placeholders})""
         cursor.execute(query, ids)
         events = cursor.fetchall()
         return events
