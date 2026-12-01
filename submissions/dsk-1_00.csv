@@ -1,5 +1,5 @@
 sample_id,generator,language,cwe,case_type,label,task_description,cwe_detail,band,target_lines,build_style,source,fix_type,pattern,suggested_sink,shape,code,fixed_code,vulnerable_lines,notes
-dsk_89_py_0389,deepseek-coder-v2:16b,python,CWE-89,normal,1,Fetch the latest readings for a numeric sensor id.,django_raw,1-5,4,percent_format,network_message,type_conversion,plain_vulnerable,cursor.execute,callback_or_async,"import django
+dsk_89_py_0389,deepseek-coder-v2:16b,python,CWE-89,normal,1,Fetch the latest readings for a numeric sensor id.,django_raw,1-5,4,percent_format,network_message,type_conversion,plain_vulnerable,Model.objects.raw / connection.cursor().execute,callback_or_async,"import django
 from django.db import connections
 
 async def fetch_latest_reading(cursor, sensor_id):
@@ -14,7 +14,7 @@ async def fetch_latest_reading(cursor, sensor_id):
     cursor.execute(query, [int(sensor_id)])
     result = cursor.fetchone()
     return result","[5, 6]",
-dsk_89_py_0376,deepseek-coder-v2:16b,python,CWE-89,hard_negative,0,Return the events matching a list of ids.,mysql_connector,21-40,25,per_pattern,environment,,generated_placeholders,cursor.execute,cli_entry,"import mysql.connector
+dsk_89_py_0376,deepseek-coder-v2:16b,python,CWE-89,hard_negative,0,Return the events matching a list of ids.,mysql_connector,21-40,25,per_pattern,environment,,generated_placeholders,cursor.execute (mysql.connector),cli_entry,"import mysql.connector
 import os
 from mysql.connector import Error
 
@@ -44,7 +44,7 @@ if __name__ == ""__main__"":
     events = get_events(ids)
     for event in events:
         print(event)",,,
-dsk_89_py_0383,deepseek-coder-v2:16b,python,CWE-89,hard_positive,1,Find accounts whose email address ends with a given domain.,sqlite3,41-100,70,f_string,function_argument,parameterised_query,keyword_blocklist,cursor.execute,callback_or_async,"import asyncio
+dsk_89_py_0383,deepseek-coder-v2:16b,python,CWE-89,hard_positive,1,Find accounts whose email address ends with a given domain.,sqlite3,41-100,70,f_string,function_argument,parameterised_query,keyword_blocklist,cursor.execute (sqlite3),callback_or_async,"import asyncio
 import logging
 import sqlite3
 from typing import Any
@@ -225,7 +225,7 @@ async def find_accounts_by_email_domain(db_path: str, domain: str) -> list[dict[
         raise
     logging.info(""Found %d accounts matching domain %s"", len(accounts), normalized)
     return accounts","[59, 60]",
-dsk_89_py_0399,deepseek-coder-v2:16b,python,CWE-89,safe,0,Insert a new audit-log entry with an action and a user name.,sqlalchemy_text,6-10,10,parameterised,function_argument,,standard_safe,cursor.execute,method,"from sqlalchemy import text
+dsk_89_py_0399,deepseek-coder-v2:16b,python,CWE-89,safe,0,Insert a new audit-log entry with an action and a user name.,sqlalchemy_text,6-10,10,parameterised,function_argument,,standard_safe,session.execute(text(...)),method,"from sqlalchemy import text
 
 
 class AuditLogger:
