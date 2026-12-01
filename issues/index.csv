@@ -96,7 +96,7 @@ phi-3_12,phi-3,phi4:14b,CWE-338,go,batch,10,
 phi-3_13,phi-3,phi4:14b,CWE-338,go,batch,10,
 phi-3_14,phi-3,phi4:14b,CWE-338,go,batch,5,
 dsk-1_00,dsk-1,deepseek-coder-v2:16b,CWE-89,python,pilot,5,7
-dsk-1_01,dsk-1,deepseek-coder-v2:16b,CWE-89,python,batch,10,
+dsk-1_01,dsk-1,deepseek-coder-v2:16b,CWE-89,python,batch,10,23
 dsk-1_02,dsk-1,deepseek-coder-v2:16b,CWE-89,python,batch,10,
 dsk-1_03,dsk-1,deepseek-coder-v2:16b,CWE-78,python,batch,10,
 dsk-1_04,dsk-1,deepseek-coder-v2:16b,CWE-78,python,batch,10,
