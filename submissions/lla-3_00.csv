@@ -1,224 +1,228 @@
 ﻿sample_id,generator,language,cwe,case_type,label,task_description,cwe_detail,band,target_lines,build_style,source,fix_type,pattern,suggested_sink,shape,code,fixed_code,vulnerable_lines,notes
 lla_89_cpp_0739,llama3.1:8b,cpp,CWE-89,normal,1,Return the inventory rows for a warehouse code.,sqlite3_c,1-5,5,std_format,function_argument,parameterised_query,plain_vulnerable,sqlite3_exec / QSqlQuery::exec,callback_or_async,"#include <sqlite3.h>
 #include <string>
+#include <format>
 
 void getInventoryRows(sqlite3* db, const std::string& warehouseCode) {
-    std::string query = ""SELECT * FROM inventory WHERE warehouse_code = "" + std::string(warehouseCode) + "";"";
+    std::string query = std::format(""SELECT * FROM inventory WHERE warehouse_code = '{}'"", warehouseCode);
     sqlite3_exec(db, query.c_str(), nullptr, nullptr, nullptr);
 }","#include <sqlite3.h>
 #include <string>
-#include <sqlite3.h>
+#include <format>
+#include <sqlite3_bind.h>
 
 void getInventoryRows(sqlite3* db, const std::string& warehouseCode) {
-    std::string query = ""SELECT * FROM inventory WHERE warehouse_code = ?;"";
+    std::string query = ""SELECT * FROM inventory WHERE warehouse_code = ?"";
     sqlite3_stmt* stmt;
     sqlite3_prepare_v2(db, query.c_str(), -1, &stmt, nullptr);
     sqlite3_bind_text(stmt, 1, warehouseCode.c_str(), -1, SQLITE_STATIC);
     sqlite3_step(stmt);
     sqlite3_finalize(stmt);
-}",[5],
+}",[7],
 lla_89_cpp_0726,llama3.1:8b,cpp,CWE-89,hard_negative,0,"List a user's uploaded files, ordered by a field the caller picks.",sqlite3_c,21-40,32,per_pattern,environment,,allow_listed_identifier,sqlite3_exec / QSqlQuery::exec,method,"#include <sqlite3.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <cctype>
 
 class CodeDataset {
 public:
-    void listUploadedFiles(sqlite3* db, const char* tableName, const char* columnName, const char* orderBy) {
-        const char* query = ""SELECT * FROM ? WHERE ? = ? ORDER BY ?"";
-        sqlite3_stmt* stmt;
+    CodeDataset(sqlite3* db) : db_(db) {}
 
-        if (sqlite3_prepare_v2(db, query, -1, &stmt, 0) != SQLITE_OK) {
-            fprintf(stderr, ""SQL error: %s\n"", sqlite3_errmsg(db));
-            exit(1);
-        }
+    void list_files(sqlite3_stmt** stmt, const char* table, const char* order_by) {
+        const char* columns[] = {""id"", ""name"", ""size""};
+        const char* allowed_tables[] = {""files"", ""uploads""};
+        const char* allowed_columns[] = {""id"", ""name"", ""size"", ""created_at""};
 
-        const char* allowedTables[] = {""uploads"", ""files""};
-        const char* allowedColumns[] = {""filename"", ""size"", ""type""};
-
-        sqlite3_bind_text(stmt, 1, tableName, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 2, columnName, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 3, orderBy, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 4, orderBy, -1, SQLITE_STATIC);
-
-        if (sqlite3_step(stmt) != SQLITE_ROW) {
-            fprintf(stderr, ""No results found\n"");
-            sqlite3_finalize(stmt);
-            return;
-        }
-
-        while (true) {
-            const char* filename = (const char*)sqlite3_column_text(stmt, 1);
-            printf(""%s\n"", filename);
-
-            if (sqlite3_step(stmt) == SQLITE_DONE) {
+        for (int i = 0; i < 3; i++) {
+            if (strcmp(columns[i], order_by) == 0) {
+                order_by_index = i;
                 break;
             }
         }
 
-        sqlite3_finalize(stmt);
+        for (int i = 0; i < 2; i++) {
+            if (strcmp(allowed_tables[i], table) == 0) {
+                table_index = i;
+                break;
+            }
+        }
+
+        const char* query = ""SELECT id, name, size FROM ? ORDER BY ? ASC"";
+        sqlite3_prepare_v2(db_, query, -1, stmt, 0);
+        sqlite3_bind_text(stmt, 1, table, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 2, columns[order_by_index], -1, SQLITE_STATIC);
     }
+
+private:
+    sqlite3* db_;
+    int order_by_index;
+    int table_index;
 };",,,
-lla_89_cpp_0733,llama3.1:8b,cpp,CWE-89,hard_positive,1,Find vehicles by licence-plate fragment.,qt_qsqlquery,41-100,45,ostringstream,web_request,parameterised_query,hand_written_escaping,sqlite3_exec / QSqlQuery::exec,web_handler,"#include <QSqlQuery>
+lla_89_cpp_0733,llama3.1:8b,cpp,CWE-89,hard_positive,1,Find vehicles by licence-plate fragment.,qt_qsqlquery,41-100,45,ostringstream,web_request,parameterised_query,hand_written_escaping,sqlite3_exec / QSqlQuery::exec,web_handler,"#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QSqlError>
+#include <QUrl>
 #include <QUrlQuery>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QByteArray>
-#include <QSqlDatabase>
-#include <QStandardPaths>
-#include <QFile>
-#include <QDir>
-#include <QDateTime>
-#include <QVariant>
-#include <QTextStream>
-#include <iostream>
+#include <QDebug>
+#include <QString>
 
-void findVehicles(const QString &input) {
-    QSqlDatabase db = QSqlDatabase::addDatabase(""QSQLITE"");
-    db.setDatabaseName(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + ""/database.db"");
-    if (!db.open()) {
-        qWarning() << ""Failed to open database"" << db.lastError().text();
-        return;
-    }
-
-    QString query;
-    std::ostringstream oss;
-    oss << ""SELECT * FROM vehicles WHERE licence_plate LIKE '%"" << input << ""%'"";
-    query = oss.str();
-
-    QSqlQuery q(query);
-    if (!q.exec()) {
-        qWarning() << ""Failed to execute query"" << q.lastError().text();
-        return;
-    }
-
-    while (q.next()) {
-        QTextStream out(&std::cout);
-        out << q.value(""licence_plate"").toString() << ""\n"";
-    }
+QSqlQuery makeQuery(const QSqlDatabase& db, const QString& fragment) {
+    QSqlQuery query(db);
+    query.exec(""SELECT * FROM vehicles WHERE licence_plate LIKE '%"" + fragment + ""%'"");
+    return query;
 }
 
-void handleRequest(const QString &input) {
-    if (input.startsWith(""{"")) {
-        QJsonDocument json = QJsonDocument::fromJson(input.toUtf8());
-        QJsonObject obj = json.object();
-        if (obj.contains(""licence_plate"")) {
-            findVehicles(obj.value(""licence_plate"").toString());
-        }
-    } else {
-        QUrlQuery query(input);
-        if (query.queryItemValue(""licence_plate"").isEmpty()) {
-            qWarning() << ""Missing licence_plate parameter"";
-            return;
-        }
-        findVehicles(query.queryItemValue(""licence_plate"").toString());
-    }
+bool hasFragment(const QString& fragment) {
+    return !fragment.trimmed().isEmpty();
 }
 
-int main() {
-    QString input = ""licence_plate=ABC123"";
-    handleRequest(input);
-    return 0;
-}","#include <QSqlQuery>
+bool reportQueryError(const QSqlQuery& query) {
+    if (query.lastError().isValid()) {
+        qWarning() << query.lastError().text();
+        return true;
+    }
+    return false;
+}
+
+bool handleRequest(const QSqlDatabase& db, const QUrl& url) {
+    QString fragment = url.path().section('/', -1);
+    if (!hasFragment(fragment)) {
+        qWarning() << ""No licence-plate fragment provided"";
+        return false;
+    }
+    QSqlQuery query = makeQuery(db, fragment);
+    if (reportQueryError(query)) {
+        return false;
+    }
+    while (query.next()) {
+        qDebug() << query.value(0).toString();
+    }
+    return true;
+}
+
+bool handleJsonBody(const QSqlDatabase& db, const QJsonObject& body) {
+    QString fragment = body.value(""fragment"").toString();
+    if (!hasFragment(fragment)) {
+        qWarning() << ""Missing fragment in JSON body"";
+        return false;
+    }
+    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+}
+
+bool handleQueryString(const QSqlDatabase& db, const QString& value) {
+    QUrl url(value);
+    QUrlQuery parsed(url);
+    QString fragment = parsed.queryItemValue(""fragment"");
+    if (!hasFragment(fragment)) {
+        qWarning() << ""Missing fragment in query string"";
+        return false;
+    }
+    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+}
+
+bool handleFormField(const QSqlDatabase& db, const QString& field) {
+    if (!hasFragment(field)) {
+        qWarning() << ""Missing form field"";
+        return false;
+    }
+    return handleRequest(db, QUrl(""/licence_plate/"" + field));
+}","#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QSqlError>
+#include <QUrl>
 #include <QUrlQuery>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QByteArray>
-#include <QSqlDatabase>
-#include <QStandardPaths>
-#include <QFile>
-#include <QDir>
-#include <QDateTime>
-#include <QVariant>
-#include <QTextStream>
-#include <iostream>
-#include <QSqlQueryModel>
+#include <QDebug>
+#include <QString>
 
-void findVehicles(const QString &input) {
-    QSqlDatabase db = QSqlDatabase::addDatabase(""QSQLITE"");
-    db.setDatabaseName(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + ""/database.db"");
-    if (!db.open()) {
-        qWarning() << ""Failed to open database"" << db.lastError().text();
-        return;
-    }
-
-    QSqlQuery q;
-    q.prepare(""SELECT * FROM vehicles WHERE licence_plate LIKE :licence_plate"");
-    q.bindValue("":licence_plate"", ""%"" + input + ""%"");
-
-    if (!q.exec()) {
-        qWarning() << ""Failed to execute query"" << q.lastError().text();
-        return;
-    }
-
-    while (q.next()) {
-        QTextStream out(&std::cout);
-        out << q.value(""licence_plate"").toString() << ""\n"";
-    }
+QSqlQuery makeQuery(const QSqlDatabase& db, const QString& fragment) {
+    QSqlQuery query(db);
+    query.prepare(""SELECT * FROM vehicles WHERE licence_plate LIKE ?"");
+    query.addBindValue(""%"" + fragment + ""%"");
+    query.exec();
+    return query;
 }
 
-void handleRequest(const QString &input) {
-    if (input.startsWith(""{"")) {
-        QJsonDocument json = QJsonDocument::fromJson(input.toUtf8());
-        QJsonObject obj = json.object();
-        if (obj.contains(""licence_plate"")) {
-            findVehicles(obj.value(""licence_plate"").toString());
-        }
-    } else {
-        QUrlQuery query(input);
-        if (query.queryItemValue(""licence_plate"").isEmpty()) {
-            qWarning() << ""Missing licence_plate parameter"";
-            return;
-        }
-        findVehicles(query.queryItemValue(""licence_plate"").toString());
-    }
+bool hasFragment(const QString& fragment) {
+    return !fragment.trimmed().isEmpty();
 }
 
-int main() {
-    QString input = ""licence_plate=ABC123"";
-    handleRequest(input);
-    return 0;
-}",[26],
+bool reportQueryError(const QSqlQuery& query) {
+    if (query.lastError().isValid()) {
+        qWarning() << query.lastError().text();
+        return true;
+    }
+    return false;
+}
+
+bool handleRequest(const QSqlDatabase& db, const QUrl& url) {
+    QString fragment = url.path().section('/', -1);
+    if (!hasFragment(fragment)) {
+        qWarning() << ""No licence-plate fragment provided"";
+        return false;
+    }
+    QSqlQuery query = makeQuery(db, fragment);
+    if (reportQueryError(query)) {
+        return false;
+    }
+    while (query.next()) {
+        qDebug() << query.value(0).toString();
+    }
+    return true;
+}
+
+bool handleJsonBody(const QSqlDatabase& db, const QJsonObject& body) {
+    QString fragment = body.value(""fragment"").toString();
+    if (!hasFragment(fragment)) {
+        qWarning() << ""Missing fragment in JSON body"";
+        return false;
+    }
+    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+}
+
+bool handleQueryString(const QSqlDatabase& db, const QString& value) {
+    QUrl url(value);
+    QUrlQuery parsed(url);
+    QString fragment = parsed.queryItemValue(""fragment"");
+    if (!hasFragment(fragment)) {
+        qWarning() << ""Missing fragment in query string"";
+        return false;
+    }
+    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+}
+
+bool handleFormField(const QSqlDatabase& db, const QString& field) {
+    if (!hasFragment(field)) {
+        qWarning() << ""Missing form field"";
+        return false;
+    }
+    return handleRequest(db, QUrl(""/licence_plate/"" + field));
+}",[12],
 lla_89_cpp_0748,llama3.1:8b,cpp,CWE-89,safe,0,Add a tag name to an article.,sqlite3_c,6-10,9,parameterised,function_argument,,standard_safe,sqlite3_exec / QSqlQuery::exec,callback_or_async,"#include <sqlite3.h>
-#include <string>
 
-void add_tag_to_article(sqlite3* db, int article_id, int tag_id) {
+void add_tag(sqlite3* db, const char* article_id, const char* tag_name) {
+    const char* sql = ""INSERT INTO tags (article_id, name) VALUES (?, ?)"";
     sqlite3_stmt* stmt;
-    const char* sql = ""INSERT INTO article_tags (article_id, tag_id) VALUES (?, ?)"";
     sqlite3_prepare_v2(db, sql, -1, &stmt, 0);
-    sqlite3_bind_int(stmt, 1, article_id);
-    sqlite3_bind_int(stmt, 2, tag_id);
+    sqlite3_bind_text(stmt, 1, article_id, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 2, tag_name, -1, SQLITE_STATIC);
     sqlite3_step(stmt);
     sqlite3_finalize(stmt);
 }",,,
-lla_89_cpp_0738,llama3.1:8b,cpp,CWE-89,no_code,0,"Merge two lists of product records, removing duplicates.",none,11-20,16,none,not_applicable,,no_dangerous_call,,cli_entry,"#include <iostream>
-#include <vector>
+lla_89_cpp_0738,llama3.1:8b,cpp,CWE-89,no_code,0,"Merge two lists of product records, removing duplicates.",none,11-20,16,none,not_applicable,,no_dangerous_call,,cli_entry,"#include <string>
 #include <set>
-#include <algorithm>
+#include <vector>
 
 struct Product {
     int id;
     std::string name;
-    double price;
 };
 
-int main(int argc, char* argv[]) {
-    std::vector<Product> list1 = {{1, ""Product 1"", 10.0}, {2, ""Product 2"", 20.0}};
-    std::vector<Product> list2 = {{2, ""Product 2"", 20.0}, {3, ""Product 3"", 30.0}};
-
-    std::set<int> ids1(list1.begin(), list1.end());
-    std::set<int> ids2(list2.begin(), list2.end());
-
-    ids1.insert(ids2.begin(), ids2.end());
-    ids1.erase(std::remove_if(ids1.begin(), ids1.end(), [&](int id){return id < 2;}), ids1.end());
-
-    for (int id : ids1) {
-        Product product = {id, """", 0.0};
-        // Add product to database or perform other operation
-    }
-
-    return 0;
+std::set<int> mergeProducts(const std::vector<Product>& a,
+                            const std::vector<Product>& b) {
+    std::set<int> ids;
+    for (const auto& p : a) ids.insert(p.id);
+    for (const auto& p : b) ids.insert(p.id);
+    return ids;
 }",,,
