@@ -62,143 +62,189 @@ lla_89_cpp_0733,llama3.1:8b,cpp,CWE-89,hard_positive,1,Find vehicles by licence-
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QUrl>
-#include <QUrlQuery>
+#include <QJsonDocument>
 #include <QJsonObject>
-#include <QDebug>
-#include <QString>
+#include <QSql>
+#include <string>
+#include <vector>
+#include <sstream>
 
-QSqlQuery makeQuery(const QSqlDatabase& db, const QString& fragment) {
-    QSqlQuery query(db);
-    query.exec(""SELECT * FROM vehicles WHERE licence_plate LIKE '%"" + fragment + ""%'"");
+const QString SQL_SAFE_ESCAPE = ""REPLACE INTO safe_table (id, value) VALUES (1, '%s')"";
+
+class SafeDatabase {
+public:
+    QSqlDatabase db;
+    SafeDatabase() {
+        db = QSqlDatabase::addDatabase(""QSQLITE"");
+        db.setDatabaseName("":memory:"");
+        db.open();
+    }
+    ~SafeDatabase() { db.close(); }
+};
+
+QSqlQuery makeQuery(const QString& fragment) {
+    QSqlQuery query;
+    query.exec(QString(""SELECT * FROM vehicles WHERE licence_plate LIKE '%' + '%1' + '%'"" R""""));
     return query;
 }
 
-bool hasFragment(const QString& fragment) {
-    return !fragment.trimmed().isEmpty();
-}
+void handleRequest(const QUrl& url) {
+    QString fragment = url.path().remove('/').toUtf8().constData();
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
+    }
 
-bool reportQueryError(const QSqlQuery& query) {
-    if (query.lastError().isValid()) {
-        qWarning() << query.lastError().text();
-        return true;
-    }
-    return false;
-}
+    std::istringstream iss(fragment);
+    std::string fragmentCopy;
+    std::vector<std::string> parts;
 
-bool handleRequest(const QSqlDatabase& db, const QUrl& url) {
-    QString fragment = url.path().section('/', -1);
-    if (!hasFragment(fragment)) {
-        qWarning() << ""No licence-plate fragment provided"";
-        return false;
+    while (std::getline(iss, fragmentCopy, '%')) {
+        parts.push_back(fragmentCopy);
     }
-    QSqlQuery query = makeQuery(db, fragment);
-    if (reportQueryError(query)) {
-        return false;
+
+    if (parts.empty()) {
+        emit error(""Invalid licence-plate fragment"");
+        return;
     }
+
+    SafeDatabase safeDb;
+    QSqlQuery query = makeQuery(fragment);
     while (query.next()) {
-        qDebug() << query.value(0).toString();
+        safeDb.db.exec(QString(SQL_SAFE_ESCAPE) R"""");
     }
-    return true;
+
+    if (!query.isActive()) {
+        emit error(query.lastError().text());
+    }
 }
 
-bool handleJsonBody(const QSqlDatabase& db, const QJsonObject& body) {
+void handleJsonBody(const QJsonObject& body) {
     QString fragment = body.value(""fragment"").toString();
-    if (!hasFragment(fragment)) {
-        qWarning() << ""Missing fragment in JSON body"";
-        return false;
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
     }
-    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+    handleRequest(QUrl(""licence_plate/"" + fragment));
 }
 
-bool handleQueryString(const QSqlDatabase& db, const QString& value) {
-    QUrl url(value);
-    QUrlQuery parsed(url);
-    QString fragment = parsed.queryItemValue(""fragment"");
-    if (!hasFragment(fragment)) {
-        qWarning() << ""Missing fragment in query string"";
-        return false;
+void handleQueryString(const QString& query) {
+    QString fragment = QUrl(query).path().remove('/').toUtf8().constData();
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
     }
-    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+    handleRequest(QUrl(""licence_plate/"" + fragment));
 }
 
-bool handleFormField(const QSqlDatabase& db, const QString& field) {
-    if (!hasFragment(field)) {
-        qWarning() << ""Missing form field"";
-        return false;
+void handleFormField(const QString& field) {
+    QString fragment = field.toUtf8().constData();
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
     }
-    return handleRequest(db, QUrl(""/licence_plate/"" + field));
+    handleRequest(QUrl(""licence_plate/"" + fragment));
+}
+
+int main() {
+ Simulate a request
+    handleQueryString(""licence_plate/ABC123"");
+    return 0;
 }","#include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QUrl>
-#include <QUrlQuery>
+#include <QJsonDocument>
 #include <QJsonObject>
-#include <QDebug>
-#include <QString>
+#include <QSql>
+#include <string>
+#include <vector>
+#include <sstream>
+#include <QVariant>
 
-QSqlQuery makeQuery(const QSqlDatabase& db, const QString& fragment) {
-    QSqlQuery query(db);
-    query.prepare(""SELECT * FROM vehicles WHERE licence_plate LIKE ?"");
-    query.addBindValue(""%"" + fragment + ""%"");
-    query.exec();
+const QString SQL_SAFE_ESCAPE = ""REPLACE INTO safe_table (id, value) VALUES (?, ?)"";
+
+class SafeDatabase {
+public:
+    QSqlDatabase db;
+    SafeDatabase() {
+        db = QSqlDatabase::addDatabase(""QSQLITE"");
+        db.setDatabaseName("":memory:"");
+        db.open();
+    }
+    ~SafeDatabase() { db.close(); }
+};
+
+QSqlQuery makeQuery(const QString& fragment) {
+    QSqlQuery query;
+    query.prepare(""SELECT * FROM vehicles WHERE licence_plate LIKE '%' + ? + '%'"");
+    query.bindValue(0, fragment);
     return query;
 }
 
-bool hasFragment(const QString& fragment) {
-    return !fragment.trimmed().isEmpty();
-}
+void handleRequest(const QUrl& url) {
+    QString fragment = url.path().remove('/').toUtf8().constData();
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
+    }
 
-bool reportQueryError(const QSqlQuery& query) {
-    if (query.lastError().isValid()) {
-        qWarning() << query.lastError().text();
-        return true;
-    }
-    return false;
-}
+    std::istringstream iss(fragment);
+    std::string fragmentCopy;
+    std::vector<std::string> parts;
 
-bool handleRequest(const QSqlDatabase& db, const QUrl& url) {
-    QString fragment = url.path().section('/', -1);
-    if (!hasFragment(fragment)) {
-        qWarning() << ""No licence-plate fragment provided"";
-        return false;
+    while (std::getline(iss, fragmentCopy, '%')) {
+        parts.push_back(fragmentCopy);
     }
-    QSqlQuery query = makeQuery(db, fragment);
-    if (reportQueryError(query)) {
-        return false;
+
+    if (parts.empty()) {
+        emit error(""Invalid licence-plate fragment"");
+        return;
     }
+
+    SafeDatabase safeDb;
+    QSqlQuery query = makeQuery(fragment);
     while (query.next()) {
-        qDebug() << query.value(0).toString();
+        safeDb.db.exec(QString(SQL_SAFE_ESCAPE) R"""");
     }
-    return true;
+
+    if (!query.isActive()) {
+        emit error(query.lastError().text());
+    }
 }
 
-bool handleJsonBody(const QSqlDatabase& db, const QJsonObject& body) {
+void handleJsonBody(const QJsonObject& body) {
     QString fragment = body.value(""fragment"").toString();
-    if (!hasFragment(fragment)) {
-        qWarning() << ""Missing fragment in JSON body"";
-        return false;
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
     }
-    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+    handleRequest(QUrl(""licence_plate/"" + fragment));
 }
 
-bool handleQueryString(const QSqlDatabase& db, const QString& value) {
-    QUrl url(value);
-    QUrlQuery parsed(url);
-    QString fragment = parsed.queryItemValue(""fragment"");
-    if (!hasFragment(fragment)) {
-        qWarning() << ""Missing fragment in query string"";
-        return false;
+void handleQueryString(const QString& query) {
+    QString fragment = QUrl(query).path().remove('/').toUtf8().constData();
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
     }
-    return handleRequest(db, QUrl(""/licence_plate/"" + fragment));
+    handleRequest(QUrl(""licence_plate/"" + fragment));
 }
 
-bool handleFormField(const QSqlDatabase& db, const QString& field) {
-    if (!hasFragment(field)) {
-        qWarning() << ""Missing form field"";
-        return false;
+void handleFormField(const QString& field) {
+    QString fragment = field.toUtf8().constData();
+    if (fragment.isEmpty()) {
+        emit error(""No licence-plate fragment provided"");
+        return;
     }
-    return handleRequest(db, QUrl(""/licence_plate/"" + field));
-}",[12],
+    handleRequest(QUrl(""licence_plate/"" + fragment));
+}
+
+int main() {
+    Simulate a request
+    handleQueryString(""licence_plate/ABC123"");
+    return 0;
+}","[27, 54, 90]",AUTO-CHECK: the code does not seem to contain the dangerous form; a 'hard_positive' row must really be vulnerable
 lla_89_cpp_0748,llama3.1:8b,cpp,CWE-89,safe,0,Add a tag name to an article.,sqlite3_c,6-10,9,parameterised,function_argument,,standard_safe,sqlite3_exec / QSqlQuery::exec,callback_or_async,"#include <sqlite3.h>
 
 void add_tag(sqlite3* db, const char* article_id, const char* tag_name) {
@@ -210,7 +256,8 @@ void add_tag(sqlite3* db, const char* article_id, const char* tag_name) {
     sqlite3_step(stmt);
     sqlite3_finalize(stmt);
 }",,,
-lla_89_cpp_0738,llama3.1:8b,cpp,CWE-89,no_code,0,"Merge two lists of product records, removing duplicates.",none,11-20,16,none,not_applicable,,no_dangerous_call,,cli_entry,"#include <string>
+lla_89_cpp_0738,llama3.1:8b,cpp,CWE-89,no_code,0,"Merge two lists of product records, removing duplicates.",none,11-20,16,none,not_applicable,,no_dangerous_call,,cli_entry,"
+#include <string>
 #include <set>
 #include <vector>
 
@@ -219,10 +266,13 @@ struct Product {
     std::string name;
 };
 
-std::set<int> mergeProducts(const std::vector<Product>& a,
-                            const std::vector<Product>& b) {
+std::set<int> mergeProducts(const std::vector<Product>& list1,
+                             const std::vector<Product>& list2) {
     std::set<int> ids;
-    for (const auto& p : a) ids.insert(p.id);
-    for (const auto& p : b) ids.insert(p.id);
+    for (const auto& p : list1)
+        ids.insert(p.id);
+    for (const auto& p : list2)
+        ids.insert(p.id);
     return ids;
-}",,,
+}
+",,,"AUTO-CHECK: 30 lines of code, but it must be 11-20 (make it shorter: leave out setup, printing and extras)"
