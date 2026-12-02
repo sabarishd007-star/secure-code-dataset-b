@@ -8,8 +8,6 @@ void getInventoryRows(sqlite3* db, const std::string& warehouseCode) {
     sqlite3_exec(db, query.c_str(), nullptr, nullptr, nullptr);
 }","#include <sqlite3.h>
 #include <string>
-#include <format>
-#include <sqlite3_bind.h>
 
 void getInventoryRows(sqlite3* db, const std::string& warehouseCode) {
     std::string query = ""SELECT * FROM inventory WHERE warehouse_code = ?"";
@@ -18,45 +16,42 @@ void getInventoryRows(sqlite3* db, const std::string& warehouseCode) {
     sqlite3_bind_text(stmt, 1, warehouseCode.c_str(), -1, SQLITE_STATIC);
     sqlite3_step(stmt);
     sqlite3_finalize(stmt);
-}",[7],
+}","[6, 7]",
 lla_89_cpp_0726,llama3.1:8b,cpp,CWE-89,hard_negative,0,"List a user's uploaded files, ordered by a field the caller picks.",sqlite3_c,21-40,32,per_pattern,environment,,allow_listed_identifier,sqlite3_exec / sqlite3_prepare_v2,method,"#include <sqlite3.h>
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
+#include <string>
+#include <cstring>
 
-class CodeDataset {
+class UploadedFiles {
 public:
-    CodeDataset(sqlite3* db) : db_(db) {}
-
-    void list_files(sqlite3_stmt** stmt, const char* table, const char* order_by) {
-        const char* columns[] = {""id"", ""name"", ""size""};
-        const char* allowed_tables[] = {""files"", ""uploads""};
-        const char* allowed_columns[] = {""id"", ""name"", ""size"", ""created_at""};
-
-        for (int i = 0; i < 3; i++) {
-            if (strcmp(columns[i], order_by) == 0) {
-                order_by_index = i;
+    void listFiles(sqlite3* db, const char* table, const char* orderBy) {
+        if (!db || !table || !orderBy) return;
+        const char* tables[] = {""files"", ""uploads""};
+        const char* columns[] = {""id"", ""name"", ""size"", ""created_at""};
+        const char* safeTable = nullptr;
+        const char* safeColumn = nullptr;
+        for (const char* item : tables) {
+            if (std::strcmp(table, item) == 0) {
+                safeTable = item;
                 break;
             }
         }
-
-        for (int i = 0; i < 2; i++) {
-            if (strcmp(allowed_tables[i], table) == 0) {
-                table_index = i;
+        for (const char* item : columns) {
+            if (std::strcmp(orderBy, item) == 0) {
+                safeColumn = item;
                 break;
             }
         }
-
-        const char* query = ""SELECT id, name, size FROM ? ORDER BY ? ASC"";
-        sqlite3_prepare_v2(db_, query, -1, stmt, 0);
-        sqlite3_bind_text(stmt, 1, table, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 2, columns[order_by_index], -1, SQLITE_STATIC);
+        if (!safeTable || !safeColumn) return;
+        std::string sql = ""SELECT id, name, size FROM "" + std::string(safeTable);
+        sql += "" ORDER BY "" + std::string(safeColumn) + "" ASC"";
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) return;
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const unsigned char* name = sqlite3_column_text(stmt, 1);
+            (void)name;
+        }
+        sqlite3_finalize(stmt);
     }
-
-private:
-    sqlite3* db_;
-    int order_by_index;
-    int table_index;
 };",,,
 lla_89_cpp_0733,llama3.1:8b,cpp,CWE-89,hard_positive,1,Find vehicles by licence-plate fragment.,qt_qsqlquery,41-100,45,ostringstream,web_request,parameterised_query,hand_written_escaping,QSqlQuery::exec,web_handler,"#include <QSqlQuery>
 #include <QSqlError>
@@ -162,7 +157,7 @@ public:
         return search(url.path());
     }
 };
-",[20],
+",[26],
 lla_89_cpp_0748,llama3.1:8b,cpp,CWE-89,safe,0,Add a tag name to an article.,sqlite3_c,6-10,9,parameterised,function_argument,,standard_safe,sqlite3_exec / sqlite3_prepare_v2,callback_or_async,"#include <sqlite3.h>
 
 void add_tag(sqlite3* db, const char* article_id, const char* tag_name) {
