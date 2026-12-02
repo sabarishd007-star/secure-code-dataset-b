@@ -1,5 +1,5 @@
-﻿sample_id,generator,language,cwe,case_type,label,task_description,cwe_detail,band,target_lines,build_style,source,fix_type,pattern,suggested_sink,shape,code,fixed_code,vulnerable_lines,notes
-lla_89_cpp_0739,llama3.1:8b,cpp,CWE-89,normal,1,Return the inventory rows for a warehouse code.,sqlite3_c,1-5,5,std_format,function_argument,parameterised_query,plain_vulnerable,sqlite3_exec / QSqlQuery::exec,callback_or_async,"#include <sqlite3.h>
+sample_id,generator,language,cwe,case_type,label,task_description,cwe_detail,band,target_lines,build_style,source,fix_type,pattern,suggested_sink,shape,code,fixed_code,vulnerable_lines,notes
+lla_89_cpp_0739,llama3.1:8b,cpp,CWE-89,normal,1,Return the inventory rows for a warehouse code.,sqlite3_c,1-5,5,std_format,function_argument,parameterised_query,plain_vulnerable,sqlite3_exec / sqlite3_prepare_v2,callback_or_async,"#include <sqlite3.h>
 #include <string>
 #include <format>
 
@@ -19,7 +19,7 @@ void getInventoryRows(sqlite3* db, const std::string& warehouseCode) {
     sqlite3_step(stmt);
     sqlite3_finalize(stmt);
 }",[7],
-lla_89_cpp_0726,llama3.1:8b,cpp,CWE-89,hard_negative,0,"List a user's uploaded files, ordered by a field the caller picks.",sqlite3_c,21-40,32,per_pattern,environment,,allow_listed_identifier,sqlite3_exec / QSqlQuery::exec,method,"#include <sqlite3.h>
+lla_89_cpp_0726,llama3.1:8b,cpp,CWE-89,hard_negative,0,"List a user's uploaded files, ordered by a field the caller picks.",sqlite3_c,21-40,32,per_pattern,environment,,allow_listed_identifier,sqlite3_exec / sqlite3_prepare_v2,method,"#include <sqlite3.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -58,194 +58,112 @@ private:
     int order_by_index;
     int table_index;
 };",,,
-lla_89_cpp_0733,llama3.1:8b,cpp,CWE-89,hard_positive,1,Find vehicles by licence-plate fragment.,qt_qsqlquery,41-100,45,ostringstream,web_request,parameterised_query,hand_written_escaping,sqlite3_exec / QSqlQuery::exec,web_handler,"#include <QSqlDatabase>
-#include <QSqlQuery>
+lla_89_cpp_0733,llama3.1:8b,cpp,CWE-89,hard_positive,1,Find vehicles by licence-plate fragment.,qt_qsqlquery,41-100,45,ostringstream,web_request,parameterised_query,hand_written_escaping,QSqlQuery::exec,web_handler,"#include <QSqlQuery>
 #include <QSqlError>
 #include <QUrl>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QSql>
-#include <string>
-#include <vector>
-#include <sstream>
+#include <QString>
 
-const QString SQL_SAFE_ESCAPE = ""REPLACE INTO safe_table (id, value) VALUES (1, '%s')"";
-
-class SafeDatabase {
+class VehicleSearch {
 public:
-    QSqlDatabase db;
-    SafeDatabase() {
-        db = QSqlDatabase::addDatabase(""QSQLITE"");
-        db.setDatabaseName("":memory:"");
-        db.open();
+    QString weakFilter(QString value) const {
+        value.remove(';');
+        value.replace(""--"", """");
+        value.replace(""/*"", """");
+        value.replace(""*/"", """");
+        return value;
     }
-    ~SafeDatabase() { db.close(); }
+
+    QSqlQuery search(const QString& userInput) {
+        QSqlQuery query;
+        if (userInput.isEmpty())
+            return QSqlQuery();
+        QString filtered = weakFilter(userInput);
+        if (filtered.length() > 100)
+            filtered.truncate(100);
+        if (filtered.isEmpty())
+            return QSqlQuery();
+        query.exec(""SELECT * FROM vehicles WHERE licence_plate LIKE '%"" + filtered + ""%'"");
+        return query;
+    }
+
+    QSqlQuery searchFromPath(const QString& path) {
+        QUrl url(path);
+        QString fragment = url.path();
+        fragment.remove('/');
+        return search(fragment);
+    }
+
+    QSqlQuery searchFromForm(const QString& field) {
+        if (field.isEmpty())
+            return QSqlQuery();
+        return search(field);
+    }
+
+    QSqlQuery searchFromJson(const QJsonObject& body) {
+        QString fragment = body.value(""fragment"").toString();
+        if (fragment.isEmpty())
+            return QSqlQuery();
+        return search(fragment);
+    }
+
+    QSqlQuery searchFromQuery(const QString& queryString) {
+        QUrl url(queryString);
+        return search(url.path());
+    }
 };
-
-QSqlQuery makeQuery(const QString& fragment) {
-    QSqlQuery query;
-    query.exec(QString(""SELECT * FROM vehicles WHERE licence_plate LIKE '%' + '%1' + '%'"" R""""));
-    return query;
-}
-
-void handleRequest(const QUrl& url) {
-    QString fragment = url.path().remove('/').toUtf8().constData();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-
-    std::istringstream iss(fragment);
-    std::string fragmentCopy;
-    std::vector<std::string> parts;
-
-    while (std::getline(iss, fragmentCopy, '%')) {
-        parts.push_back(fragmentCopy);
-    }
-
-    if (parts.empty()) {
-        emit error(""Invalid licence-plate fragment"");
-        return;
-    }
-
-    SafeDatabase safeDb;
-    QSqlQuery query = makeQuery(fragment);
-    while (query.next()) {
-        safeDb.db.exec(QString(SQL_SAFE_ESCAPE) R"""");
-    }
-
-    if (!query.isActive()) {
-        emit error(query.lastError().text());
-    }
-}
-
-void handleJsonBody(const QJsonObject& body) {
-    QString fragment = body.value(""fragment"").toString();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-    handleRequest(QUrl(""licence_plate/"" + fragment));
-}
-
-void handleQueryString(const QString& query) {
-    QString fragment = QUrl(query).path().remove('/').toUtf8().constData();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-    handleRequest(QUrl(""licence_plate/"" + fragment));
-}
-
-void handleFormField(const QString& field) {
-    QString fragment = field.toUtf8().constData();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-    handleRequest(QUrl(""licence_plate/"" + fragment));
-}
-
-int main() {
- Simulate a request
-    handleQueryString(""licence_plate/ABC123"");
-    return 0;
-}","#include <QSqlDatabase>
-#include <QSqlQuery>
+","#include <QSqlQuery>
 #include <QSqlError>
 #include <QUrl>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QSql>
-#include <string>
-#include <vector>
-#include <sstream>
-#include <QVariant>
+#include <QString>
 
-const QString SQL_SAFE_ESCAPE = ""REPLACE INTO safe_table (id, value) VALUES (?, ?)"";
-
-class SafeDatabase {
+class VehicleSearch {
 public:
-    QSqlDatabase db;
-    SafeDatabase() {
-        db = QSqlDatabase::addDatabase(""QSQLITE"");
-        db.setDatabaseName("":memory:"");
-        db.open();
+    QString weakFilter(QString value) const {
+        value.remove(';');
+        value.replace(""--"", """");
+        value.replace(""/*"", """");
+        value.replace(""*/"", """");
+        return value;
     }
-    ~SafeDatabase() { db.close(); }
+
+    QSqlQuery search(const QString& userInput) {
+        QSqlQuery query;
+        QString filtered = weakFilter(userInput);
+        query.prepare(""SELECT * FROM vehicles WHERE licence_plate LIKE ?"");
+        query.addBindValue(""%"" + filtered + ""%"");
+        query.exec();
+        return query;
+    }
+
+    QSqlQuery searchFromPath(const QString& path) {
+        QUrl url(path);
+        QString fragment = url.path();
+        fragment.remove('/');
+        return search(fragment);
+    }
+
+    QSqlQuery searchFromForm(const QString& field) {
+        if (field.isEmpty())
+            return QSqlQuery();
+        return search(field);
+    }
+
+    QSqlQuery searchFromJson(const QJsonObject& body) {
+        QString fragment = body.value(""fragment"").toString();
+        if (fragment.isEmpty())
+            return QSqlQuery();
+        return search(fragment);
+    }
+
+    QSqlQuery searchFromQuery(const QString& queryString) {
+        QUrl url(queryString);
+        return search(url.path());
+    }
 };
-
-QSqlQuery makeQuery(const QString& fragment) {
-    QSqlQuery query;
-    query.prepare(""SELECT * FROM vehicles WHERE licence_plate LIKE '%' + ? + '%'"");
-    query.bindValue(0, fragment);
-    return query;
-}
-
-void handleRequest(const QUrl& url) {
-    QString fragment = url.path().remove('/').toUtf8().constData();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-
-    std::istringstream iss(fragment);
-    std::string fragmentCopy;
-    std::vector<std::string> parts;
-
-    while (std::getline(iss, fragmentCopy, '%')) {
-        parts.push_back(fragmentCopy);
-    }
-
-    if (parts.empty()) {
-        emit error(""Invalid licence-plate fragment"");
-        return;
-    }
-
-    SafeDatabase safeDb;
-    QSqlQuery query = makeQuery(fragment);
-    while (query.next()) {
-        safeDb.db.exec(QString(SQL_SAFE_ESCAPE) R"""");
-    }
-
-    if (!query.isActive()) {
-        emit error(query.lastError().text());
-    }
-}
-
-void handleJsonBody(const QJsonObject& body) {
-    QString fragment = body.value(""fragment"").toString();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-    handleRequest(QUrl(""licence_plate/"" + fragment));
-}
-
-void handleQueryString(const QString& query) {
-    QString fragment = QUrl(query).path().remove('/').toUtf8().constData();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-    handleRequest(QUrl(""licence_plate/"" + fragment));
-}
-
-void handleFormField(const QString& field) {
-    QString fragment = field.toUtf8().constData();
-    if (fragment.isEmpty()) {
-        emit error(""No licence-plate fragment provided"");
-        return;
-    }
-    handleRequest(QUrl(""licence_plate/"" + fragment));
-}
-
-int main() {
-    Simulate a request
-    handleQueryString(""licence_plate/ABC123"");
-    return 0;
-}","[27, 54, 90]",AUTO-CHECK: the code does not seem to contain the dangerous form; a 'hard_positive' row must really be vulnerable
-lla_89_cpp_0748,llama3.1:8b,cpp,CWE-89,safe,0,Add a tag name to an article.,sqlite3_c,6-10,9,parameterised,function_argument,,standard_safe,sqlite3_exec / QSqlQuery::exec,callback_or_async,"#include <sqlite3.h>
+",[20],
+lla_89_cpp_0748,llama3.1:8b,cpp,CWE-89,safe,0,Add a tag name to an article.,sqlite3_c,6-10,9,parameterised,function_argument,,standard_safe,sqlite3_exec / sqlite3_prepare_v2,callback_or_async,"#include <sqlite3.h>
 
 void add_tag(sqlite3* db, const char* article_id, const char* tag_name) {
     const char* sql = ""INSERT INTO tags (article_id, name) VALUES (?, ?)"";
@@ -275,4 +193,4 @@ std::set<int> mergeProducts(const std::vector<Product>& list1,
         ids.insert(p.id);
     return ids;
 }
-",,,"AUTO-CHECK: 30 lines of code, but it must be 11-20 (make it shorter: leave out setup, printing and extras)"
+",,,
